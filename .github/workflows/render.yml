@@ -1,4 +1,4 @@
-name: Render King's Jester (full quality)
+name: Render Kicked Out (full quality)
 
 on:
   workflow_dispatch:
@@ -21,25 +21,25 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { start: 0,    end: 209 }
-          - { start: 210,  end: 419 }
-          - { start: 420,  end: 629 }
-          - { start: 630,  end: 839 }
-          - { start: 840,  end: 1049 }
-          - { start: 1050, end: 1259 }
-          - { start: 1260, end: 1469 }
-          - { start: 1470, end: 1679 }
-          - { start: 1680, end: 1889 }
-          - { start: 1890, end: 2099 }
-          - { start: 2100, end: 2309 }
-          - { start: 2310, end: 2522 }
+          - { start: 0, end: 213 }
+          - { start: 214, end: 427 }
+          - { start: 428, end: 641 }
+          - { start: 642, end: 855 }
+          - { start: 856, end: 1069 }
+          - { start: 1070, end: 1283 }
+          - { start: 1284, end: 1497 }
+          - { start: 1498, end: 1711 }
+          - { start: 1712, end: 1925 }
+          - { start: 1926, end: 2139 }
+          - { start: 2140, end: 2353 }
+          - { start: 2354, end: 2562 }
     steps:
       - uses: actions/checkout@v4
 
       - name: Unpack render payload
         run: |
           cat payload.*.b64 | base64 -d | tar -xzf -
-          ls package.json src/index.ts projects/kings-jester/final.json
+          ls package.json src/index.ts projects/kicked-out/final.json
 
       - uses: actions/setup-node@v4
         with:
@@ -71,7 +71,7 @@ jobs:
         run: |
           mkdir -p frames
           npx remotion render src/index.ts Final frames \
-            --props=projects/kings-jester/final.json \
+            --props=projects/kicked-out/final.json \
             --sequence --image-format=jpeg \
             --gl=angle \
             --chromium-flags='{"enable-unsafe-swiftshader":true,"use-angle":"swiftshader"}' \
@@ -106,7 +106,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import os, re, shutil, sys
-          src, dst, total = "frames", "seq", 2523
+          src, dst, total = "frames", "seq", 2563
           os.makedirs(dst, exist_ok=True)
           found = {}
           for f in os.listdir(src):
@@ -131,17 +131,17 @@ jobs:
           ffmpeg -version | head -1
           ffmpeg -y -framerate 30 -i seq/frame-%04d.jpeg \
             -c:v libx264 -pix_fmt yuv420p -crf 16 -preset medium \
-            kings-jester-silent.mp4
-          ls -lh kings-jester-silent.mp4
+            kicked-out-silent.mp4
+          ls -lh kicked-out-silent.mp4
           ffprobe -v error -show_entries format=duration \
             -show_entries stream=width,height,codec_name,nb_frames \
-            -of default=noprint_wrappers=1 kings-jester-silent.mp4
+            -of default=noprint_wrappers=1 kicked-out-silent.mp4
 
       - name: Upload mp4 artifact (backup)
         uses: actions/upload-artifact@v4
         with:
-          name: kings-jester-silent
-          path: kings-jester-silent.mp4
+          name: kicked-out-silent
+          path: kicked-out-silent.mp4
           if-no-files-found: error
           retention-days: 7
 
@@ -149,11 +149,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="kings-jester-render"
+          TAG="kicked-out-render"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" kings-jester-silent.mp4 --clobber
+            gh release upload "$TAG" kicked-out-silent.mp4 --clobber
           else
-            gh release create "$TAG" kings-jester-silent.mp4 \
-              --title "King's Jester render" \
-              --notes "Full-quality silent render (2523 frames, 720x960, 30fps) from workflow run ${{ github.run_number }}. Audio is muxed locally afterwards."
+            gh release create "$TAG" kicked-out-silent.mp4 \
+              --title "Kicked Out render" \
+              --notes "Full-quality silent render (2563 frames, 720x960, 30fps) from workflow run ${{ github.run_number }}. Audio is muxed locally afterwards."
           fi
