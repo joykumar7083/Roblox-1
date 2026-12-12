@@ -1,159 +1,77 @@
-name: Render Kicked Out (full quality)
-
+name: Render Alien Eleven (full quality)
 on:
-  workflow_dispatch:
   push:
-    branches: [main]
-
-permissions:
-  contents: write
-
-concurrency:
-  group: render-${{ github.ref }}
-  cancel-in-progress: false
-
+    paths:
+      - '.github/workflows/render.yml'
+  workflow_dispatch:
 jobs:
   render:
-    name: Frames ${{ matrix.start }}-${{ matrix.end }}
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 350
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { start: 0, end: 213 }
-          - { start: 214, end: 427 }
-          - { start: 428, end: 641 }
-          - { start: 642, end: 855 }
-          - { start: 856, end: 1069 }
-          - { start: 1070, end: 1283 }
-          - { start: 1284, end: 1497 }
-          - { start: 1498, end: 1711 }
-          - { start: 1712, end: 1925 }
-          - { start: 1926, end: 2139 }
-          - { start: 2140, end: 2353 }
-          - { start: 2354, end: 2562 }
+        chunk:
+          - {start: 0, end: 220}
+          - {start: 221, end: 441}
+          - {start: 442, end: 662}
+          - {start: 663, end: 883}
+          - {start: 884, end: 1104}
+          - {start: 1105, end: 1325}
+          - {start: 1326, end: 1546}
+          - {start: 1547, end: 1767}
+          - {start: 1768, end: 1988}
+          - {start: 1989, end: 2209}
+          - {start: 2210, end: 2430}
+          - {start: 2431, end: 2648}
     steps:
       - uses: actions/checkout@v4
-
-      - name: Unpack render payload
-        run: |
-          cat payload.*.b64 | base64 -d | tar -xzf -
-          ls package.json src/index.ts projects/kicked-out/final.json
-
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-
-      - name: Install Chrome headless shell system libraries
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq libnss3 libatk1.0-0 libatk-bridge2.0-0 \
-            libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 \
-            libxfixes3 libxrandr2 libgbm1 libasound2t64 libpango-1.0-0 \
-            libcairo2 libatspi2.0-0
-
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Unpack payload
+        run: cat payload.*.b64 | base64 -d | tar -xzf -
       - name: Install dependencies
-        run: npm ci
-
-      - name: Download caption font (Poppins Bold, OFL)
-        run: |
-          mkdir -p public/fonts
-          curl -fsSL -o public/fonts/Poppins-Bold.ttf \
-            https://raw.githubusercontent.com/google/fonts/main/ofl/poppins/Poppins-Bold.ttf
-          ls -l public/fonts/Poppins-Bold.ttf
-
-      - name: Ensure Remotion browser
-        run: npx remotion browser ensure
-
-      - name: Render frames ${{ matrix.start }}-${{ matrix.end }}
-        run: |
-          mkdir -p frames
-          npx remotion render src/index.ts Final frames \
-            --props=projects/kicked-out/final.json \
-            --sequence --image-format=jpeg \
-            --gl=angle \
-            --chromium-flags='{"enable-unsafe-swiftshader":true,"use-angle":"swiftshader"}' \
-            --concurrency=4 --timeout=180000 \
-            --frames=${{ matrix.start }}-${{ matrix.end }}
-          ls frames | wc -l
-
-      - name: Upload frames
-        uses: actions/upload-artifact@v4
+        run: npm ci --no-audit --no-fund || npm install --no-audit --no-fund
+      - name: Render chunk
+        env:
+          VIDEO: alien_eleven
+        run: node render_chunk.mjs ${{ matrix.chunk.start }} ${{ matrix.chunk.end }} chunk-${{ matrix.chunk.start }}.mp4
+      - uses: actions/upload-artifact@v4
         with:
-          name: frames-${{ matrix.start }}
-          path: frames/*.jpeg
-          if-no-files-found: error
+          name: chunk-${{ matrix.chunk.start }}
+          path: chunk-${{ matrix.chunk.start }}.mp4
           retention-days: 3
-
   combine:
-    name: Combine frames and publish silent mp4
     needs: render
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
-
-      - name: Download all frame artifacts
-        uses: actions/download-artifact@v4
-        with:
-          pattern: frames-*
-          path: frames
-          merge-multiple: true
-
-      - name: Verify and renumber frames
-        run: |
-          python3 - <<'PY'
-          import os, re, shutil, sys
-          src, dst, total = "frames", "seq", 2563
-          os.makedirs(dst, exist_ok=True)
-          found = {}
-          for f in os.listdir(src):
-              m = re.fullmatch(r"element-(\d+)\.jpeg", f)
-              if m:
-                  found[int(m.group(1))] = f
-          missing = [n for n in range(total) if n not in found]
-          extra = sorted(n for n in found if n >= total)
-          print(f"{len(found)} frames found, missing={missing[:20]}, extra={extra[:20]}")
-          if missing or extra or len(found) != total:
-              sys.exit("frame set incomplete, refusing to encode")
-          for n, f in found.items():
-              shutil.copy(os.path.join(src, f), os.path.join(dst, f"frame-{n:04d}.jpeg"))
-          print("renumbered OK")
-          PY
-
       - name: Install ffmpeg
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
-
-      - name: Encode silent mp4
-        run: |
-          ffmpeg -version | head -1
-          ffmpeg -y -framerate 30 -i seq/frame-%04d.jpeg \
-            -c:v libx264 -pix_fmt yuv420p -crf 16 -preset medium \
-            kicked-out-silent.mp4
-          ls -lh kicked-out-silent.mp4
-          ffprobe -v error -show_entries format=duration \
-            -show_entries stream=width,height,codec_name,nb_frames \
-            -of default=noprint_wrappers=1 kicked-out-silent.mp4
-
-      - name: Upload mp4 artifact (backup)
-        uses: actions/upload-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
-          name: kicked-out-silent
-          path: kicked-out-silent.mp4
-          if-no-files-found: error
-          retention-days: 7
-
-      - name: Publish mp4 to release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          path: chunks
+      - name: Combine chunks and verify frame count
         run: |
-          TAG="kicked-out-render"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" kicked-out-silent.mp4 --clobber
-          else
-            gh release create "$TAG" kicked-out-silent.mp4 \
-              --title "Kicked Out render" \
-              --notes "Full-quality silent render (2563 frames, 720x960, 30fps) from workflow run ${{ github.run_number }}. Audio is muxed locally afterwards."
-          fi
+          ls chunks
+          for s in 0 221 442 663 884 1105 1326 1547 1768 1989 2210 2431; do
+            echo "file 'chunks/chunk-$s/chunk-$s.mp4'" >> list.txt
+          done
+          cat list.txt
+          ffmpeg -y -f concat -safe 0 -i list.txt -c:v libx264 -crf 16 -pix_fmt yuv420p -r 30 alien-eleven-silent.mp4
+          FRAMES=$(ffprobe -v error -count_frames -select_streams v:0 -show_entries stream=nb_read_frames -of csv=p=0 alien-eleven-silent.mp4)
+          echo "frames=$FRAMES"
+          ffprobe -v error -show_entries stream=width,height,r_frame_rate -show_entries format=duration alien-eleven-silent.mp4
+          test "$FRAMES" = "2649"
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete alien-eleven-render --yes --cleanup-tag || true
+          gh release create alien-eleven-render alien-eleven-silent.mp4 --title "Alien Eleven render" --notes "Silent 720x1280 30fps render, 2649 frames. Narration muxed locally."
