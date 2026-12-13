@@ -1,4 +1,4 @@
-name: Render Alien Eleven (full quality)
+name: Render Bankai (full quality)
 on:
   push:
     paths:
@@ -12,18 +12,18 @@ jobs:
       fail-fast: false
       matrix:
         chunk:
-          - {start: 0, end: 220}
-          - {start: 221, end: 441}
-          - {start: 442, end: 662}
-          - {start: 663, end: 883}
-          - {start: 884, end: 1104}
-          - {start: 1105, end: 1325}
-          - {start: 1326, end: 1546}
-          - {start: 1547, end: 1767}
-          - {start: 1768, end: 1988}
-          - {start: 1989, end: 2209}
-          - {start: 2210, end: 2430}
-          - {start: 2431, end: 2648}
+          - {start: 0, end: 228}
+          - {start: 229, end: 457}
+          - {start: 458, end: 686}
+          - {start: 687, end: 914}
+          - {start: 915, end: 1142}
+          - {start: 1143, end: 1370}
+          - {start: 1371, end: 1598}
+          - {start: 1599, end: 1826}
+          - {start: 1827, end: 2054}
+          - {start: 2055, end: 2282}
+          - {start: 2283, end: 2510}
+          - {start: 2511, end: 2738}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -37,7 +37,7 @@ jobs:
         run: npm ci --no-audit --no-fund || npm install --no-audit --no-fund
       - name: Render chunk
         env:
-          VIDEO: alien_eleven
+          VIDEO: bankai
         run: node render_chunk.mjs ${{ matrix.chunk.start }} ${{ matrix.chunk.end }} chunk-${{ matrix.chunk.start }}.mp4
       - uses: actions/upload-artifact@v4
         with:
@@ -54,24 +54,25 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install ffmpeg
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
-      - uses: actions/download-artifact@v4
+      - name: Download chunks
+        uses: actions/download-artifact@v4
         with:
           path: chunks
       - name: Combine chunks and verify frame count
         run: |
           ls chunks
-          for s in 0 221 442 663 884 1105 1326 1547 1768 1989 2210 2431; do
+          for s in 0 229 458 687 915 1143 1371 1599 1827 2055 2283 2511; do
             echo "file 'chunks/chunk-$s/chunk-$s.mp4'" >> list.txt
           done
           cat list.txt
-          ffmpeg -y -f concat -safe 0 -i list.txt -c:v libx264 -crf 16 -pix_fmt yuv420p -r 30 alien-eleven-silent.mp4
-          FRAMES=$(ffprobe -v error -count_frames -select_streams v:0 -show_entries stream=nb_read_frames -of csv=p=0 alien-eleven-silent.mp4)
+          ffmpeg -y -f concat -safe 0 -i list.txt -c:v libx264 -crf 16 -pix_fmt yuv420p -r 30 bankai-silent.mp4
+          FRAMES=$(ffprobe -v error -count_frames -select_streams v:0 -show_entries stream=nb_read_frames -of csv=p=0 bankai-silent.mp4)
           echo "frames=$FRAMES"
-          ffprobe -v error -show_entries stream=width,height,r_frame_rate -show_entries format=duration alien-eleven-silent.mp4
-          test "$FRAMES" = "2649"
+          ffprobe -v error -show_entries stream=width,height,r_frame_rate -show_entries format=duration bankai-silent.mp4
+          test "$FRAMES" = "2739"
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete alien-eleven-render --yes --cleanup-tag || true
-          gh release create alien-eleven-render alien-eleven-silent.mp4 --title "Alien Eleven render" --notes "Silent 720x1280 30fps render, 2649 frames. Narration muxed locally."
+          gh release delete bankai-render --yes --cleanup-tag || true
+          gh release create bankai-render bankai-silent.mp4 --title "Bankai render" --notes "Silent 720x1280 30fps render, 2739 frames. Narration muxed locally."
